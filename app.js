@@ -10,8 +10,12 @@ async function q(p) { const {data, error} = await p; if (error) { notif(error.me
 
 const hero = isi => `<div class="hero flex flex-col items-center justify-center gap-10 p-8 text-white"><h1 class="text-5xl font-bold tracking-tight">LogPKL</h1>${isi}</div>`;
 function awal() {
-  $('app').innerHTML = `<div class="grid min-h-screen">${hero('<button class="btn max-w-xs" onclick="auth(false)">Start</button>')}</div>`;
+  const judul = [...'LogPKL'].map((h, i) => `<span class="huruf" style="animation-delay:${i * 70}ms">${h}</span>`).join('');
+  $('app').innerHTML = `<div class="splash"><i class="orb"></i><i class="orb"></i>
+  <div class="relative flex flex-1 items-center"><h1 class="text-7xl font-bold tracking-tighter">${judul}</h1></div>
+  <button class="geser mb-10" onclick="mulaiGeser(this)"><span class="knob">›</span>Start<span class="panah">›››</span></button></div>`;
 }
+function mulaiGeser(t) { t.disabled = true; t.classList.add('jalan'); setTimeout(() => auth(false), 500); }
 function auth(daftarBaru) {
   const form = `<div class="flex flex-col items-center justify-center p-5"><h2 class="mb-6 text-2xl font-bold text-brand">LogPKL</h2>
   <div class="card w-full max-w-sm"><h3 class="mb-5 text-center text-xl font-semibold">${daftarBaru ? 'Buat akun baru' : 'Selamat datang, silakan masuk'}</h3>
