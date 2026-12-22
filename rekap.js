@@ -26,12 +26,37 @@ async function Rekap() {
     });
     tabel.push([no + 1, p.nama, p.sekolah || '', ...kode, ...['H', 'T', 'S', 'I', 'A'].map(k => kode.filter(v => v === k).length)]);
   });
-  return `<div class="card mb-4"><input type="month" class="inp" value="${bln}" onchange="bln=this.value||bln;buka('Rekap')">
-  <div class="grid grid-cols-3 gap-2"><button class="btn" onclick="pdf()">PDF</button><button class="btn" onclick="excel()">Excel</button><button class="btn" onclick="word()">Word</button></div>
-  <p class="mu mt-3">H hadir, T terlambat, S sakit, I izin, A alpa, - libur</p></div>
-  <div class="card overflow-x-auto">${html()}</div>`;
+
+  const admin = me.role === 'admin';
+  const total = [0, 1, 2, 3, 4].map(k => tabel.slice(1).reduce((s, b) => s + b[3 + n + k], 0));
+  const utama = admin ? u.length : total[0] + total[1];
+  let daftarHadir = kosong('Belum ada data di bulan ini.');
+  if (tabel.length > 1) daftarHadir = admin ? `<div class="tblbox naik" style="--i:3">${html()}</div>` : kalender(th, bl, tg, tabel[1].slice(3, 3 + n));
+  return `<header class="atas">
+    ${kepala('Rekap', bulat('kiri', 'Bulan sebelumnya', 'geserBulan(-1)') + bulat('kanan', 'Bulan berikutnya', 'geserBulan(1)'))}
+    <p class="label">${tglID(bln + '-01', {month: 'long', year: 'numeric'})}</p>
+    <div class="angka"><span data-hitung="${utama}">${utama}</span><small>${admin ? 'peserta' : 'hari hadir'}</small></div>
+    <div class="lima naik">${['Hadir', 'Telat', 'Sakit', 'Izin', 'Alpa'].map((l, i) => `<div><b>${total[i]}</b><small>${l}</small></div>`).join('')}</div>
+  </header><section class="isi">
+    <p class="atau naik" style="--i:1">Unduh rekap</p>
+    <div class="unduh naik" style="--i:2"><button onclick="pdf()">PDF</button><button onclick="excel()">Excel</button><button onclick="word()">Word</button></div>
+    ${bagian(admin ? 'Daftar hadir' : 'Kalender kamu', '', 3)}
+    ${daftarHadir}
+    <p class="kosong">H hadir, T terlambat, S sakit, I izin, A alpa</p>
+  </section>`;
 }
-const html = () => `<table class="text-xs text-center whitespace-nowrap">${tabel.map((b, i) => `<tr>${b.map(c => `<td class="border border-slate-300 px-2 py-1 ${i ? '' : 'font-bold bg-blue-50'}">${e(c)}</td>`).join('')}</tr>`).join('')}</table>`;
+function kalender(th, bl, tg, kode) {
+  const geser = (new Date(Date.UTC(th, bl - 1, 1)).getUTCDay() + 6) % 7; // minggu dimulai Senin
+  const kelas = k => k === '-' ? 'libur' : k;
+  return `<div class="kal naik" style="--i:4">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(h => `<small>${h}</small>`).join('')}
+    ${'<span></span>'.repeat(geser)}${kode.map((k, i) => `<div class="sel ${kelas(k)}${tg[i] === hari() ? ' kini' : ''}">${i + 1}<b>${k === '-' ? '' : k}</b></div>`).join('')}</div>`;
+}
+function geserBulan(arah) {
+  const [th, bl] = bln.split('-').map(Number);
+  bln = new Date(Date.UTC(th, bl - 1 + arah, 1)).toISOString().slice(0, 7);
+  buka('Rekap');
+}
+const html = () => `<table class="tbl">${tabel.map((b, i) => `<tr${i ? '' : ' class="h"'}>${b.map(c => `<td>${e(c)}</td>`).join('')}</tr>`).join('')}</table>`;
 const judul = () => 'REKAP ABSENSI PKL ' + new Date(bln + '-01T00:00:00Z').toLocaleDateString('id-ID', {month: 'long', year: 'numeric', timeZone: 'UTC'}).toUpperCase();
 function pdf() {
   const d = new jspdf.jsPDF({orientation: 'landscape', format: 'a4'});
@@ -54,24 +79,54 @@ function word() {
   l.href = URL.createObjectURL(new Blob(['\ufeff' + isi], {type: 'application/msword'}));
   l.download = `rekap-${bln}.doc`; l.click();
 }
+
+/* ---------- profil ---------- */
 async function Profil() {
   me = await q(db.from('profiles').select().eq('id', me.id).single());
-  return `<div class="card max-w-md"><p class="mb-3 font-semibold">Periode PKL kamu</p>
-  <label>Mulai<input id="m1" type="date" class="inp" value="${me.mulai || ''}"></label>
-  <label>Selesai<input id="m2" type="date" class="inp" value="${me.selesai || ''}"></label>
-  <button class="btn" onclick="simpanPeriode()">Simpan periode</button></div>`;
+  const {mulai: m, selesai: s} = me;
+  const selisih = (x, y) => Math.round((Date.parse(y) - Date.parse(x)) / 864e5);
+  const lama = m && s ? selisih(m, s) + 1 : 0, ke = m && s ? Math.min(lama, Math.max(0, selisih(m, hari()) + 1)) : 0;
+  const status = !lama ? 'Periode belum diisi' : hari() < m ? 'Belum mulai' : hari() > s ? 'Sudah selesai' : `Hari ke-${ke} dari ${lama}`;
+  const pendek = d => d ? tglID(d, {day: 'numeric', month: 'short'}) : '-';
+  return `<header class="atas">${kepala('Profil', bulat('keluar', 'Keluar', 'keluar()'))}
+    <p class="label">${e(me.sekolah) || 'Peserta PKL'}</p><div class="angka nama">${e(me.nama)}</div>
+    ${kartu(status, [['Mulai', pendek(m)], ['Selesai', pendek(s)]], me.nama, 'Peserta', `<div class="garis"><i style="width:${lama ? ke / lama * 100 : 0}%"></i></div>`)}
+  </header><section class="isi">
+    ${bagian('Periode PKL kamu')}
+    <label class="naik" style="--i:2">Mulai<input id="m1" type="date" class="inp" value="${m || ''}"></label>
+    <label class="naik" style="--i:3">Selesai<input id="m2" type="date" class="inp" value="${s || ''}"></label>
+    <button class="btn naik" style="--i:4" onclick="simpanPeriode(this)"><span>Simpan periode</span></button>
+    <button class="alt naik" style="--i:5" onclick="keluar()"><span>Keluar dari akun</span></button>
+  </section>`;
 }
-async function simpanPeriode() { await q(db.rpc('set_periode', {m: $('m1').value || null, s: $('m2').value || null})); await buka('Profil'); notif('Periode tersimpan'); }
+async function simpanPeriode(btn) {
+  await sibuk(btn, () => q(db.rpc('set_periode', {m: $('m1').value || null, s: $('m2').value || null})));
+  await buka('Profil'); notif('Periode tersimpan');
+}
+
+/* ---------- daftar peserta (admin) ---------- */
 async function Peserta() {
   const u = await q(db.from('profiles').select().eq('role', 'user').order('nama'));
-  const kartu = p => `<div class="card"><b>${e(p.nama)}</b><p class="mu">${e(p.sekolah)}<br>${p.mulai || '?'} sampai ${p.selesai || '?'}</p><button class="alt mt-3" data-nama="${e(p.nama)}" onclick="angkat('${p.id}',this.dataset.nama)">Jadikan admin</button></div>`;
   const lama = p => p.selesai && p.selesai < hari();
-  return `<h2 class="mb-3 text-xl font-bold">Sedang dan akan PKL</h2>${grid(u.filter(p => !lama(p)).map(kartu), 'Belum ada peserta.')}
-  <h2 class="mb-3 mt-8 text-xl font-bold">Pernah PKL di sini</h2>${grid(u.filter(lama).map(kartu), 'Belum ada alumni.')}`;
+  const pendek = d => d ? tglID(d, {day: 'numeric', month: 'short', year: '2-digit'}) : '?';
+  const orang = (p, i) => baris({awal: e(String(p.nama).trim().slice(0, 1).toUpperCase()), judul: e(p.nama), sub: `${e(p.sekolah)}<br>${pendek(p.mulai)} sampai ${pendek(p.selesai)}`,
+    kanan: `<button class="pil" data-nama="${e(p.nama)}" onclick="angkat('${p.id}',this)">Jadikan admin</button>`, warna: 'tombol', i: i + 1});
+  const kini = u.filter(p => !lama(p)), alumni = u.filter(lama);
+  return `<header class="atas">${kepala('Peserta')}<p class="label">Sedang dan akan PKL</p><div class="angka" style="margin-bottom:0"><span data-hitung="${kini.length}">${kini.length}</span><small>orang</small></div></header>
+  <section class="isi">
+    ${bagian('Sedang dan akan PKL', '', 0)}${kini.length ? kini.map(orang).join('') : kosong('Belum ada peserta.')}
+    ${bagian('Pernah PKL di sini', '', 3)}${alumni.length ? alumni.map(orang).join('') : kosong('Belum ada alumni.')}
+  </section>`;
 }
 let calon;
-async function angkat(id, nama) {
-  if (calon !== id) { calon = id; return notif(`Tekan sekali lagi untuk menjadikan ${nama} admin`); }
-  await q(db.rpc('jadikan_admin', {target: id})); buka('Peserta');
+async function angkat(id, btn) {
+  if (calon !== id || !btn.classList.contains('yakin')) {
+    for (const b of document.querySelectorAll('.pil.yakin')) { b.classList.remove('yakin'); b.textContent = 'Jadikan admin'; }
+    calon = id; btn.classList.add('yakin'); btn.textContent = 'Yakin?';
+    return notif(`Tekan sekali lagi untuk menjadikan ${btn.dataset.nama} admin`);
+  }
+  btn.disabled = true;
+  await q(db.rpc('jadikan_admin', {target: id}));
+  await buka('Peserta'); notif(`${btn.dataset.nama} sekarang admin`);
 }
 mulai();
