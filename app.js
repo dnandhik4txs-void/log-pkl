@@ -135,7 +135,7 @@ async function masukApp(session) {
   try {
     me = await q(db.from('profiles').select().eq('id', session.user.id).single());
     pantau(); tab = null;
-    await buka(me.role === 'admin' ? 'Dasbor' : me.mulai ? 'Absen' : 'Profil');
+    await buka(me.role === 'admin' ? 'Dasbor' : 'Absen');
   } catch (err) {
     $('splash').classList.remove('tampil'); auth(false); throw err;
   }
