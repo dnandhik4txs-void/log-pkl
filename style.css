@@ -184,12 +184,12 @@ small{display:block;font-size:12px;color:var(--abu)}
 #t{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));z-index:60;width:max-content;max-width:min(360px,calc(100vw - 32px));padding:13px 20px;border-radius:18px;background:#fff;font-size:13px;font-weight:600;text-align:center;box-shadow:0 14px 36px -8px rgba(0,0,0,.34),0 0 0 1px rgba(0,0,0,.05);transform:translate(-50%,-180%);opacity:0;visibility:hidden;transition:transform .5s cubic-bezier(.3,1.25,.5,1),opacity .25s,visibility 0s .5s}
 #t.on{transform:translate(-50%,0);opacity:1;visibility:visible;transition:transform .5s cubic-bezier(.3,1.25,.5,1),opacity .25s}
 
-/* ---------- laptop: layar penuh ---------- */
+/* ---------- laptop: layar penuh, konten lega, navigasi bawah ---------- */
 .tirai svg.samping{display:none}
 @media(min-width:1000px){
-  .app,.app.lebar{max-width:none}
+  .app,.app.lebar{max-width:none;min-height:100vh;min-height:100dvh}
 
-  /* masuk dan daftar: panel hitam di kiri, isian di kanan */
+  /* Masuk dan daftar: panel hitam di kiri, form di kanan. */
   .tirai{width:46%;height:100%;transition:width .9s var(--luwes)}
   .daftar .tirai{width:42%;height:100%;transform:none}
   .penuh .tirai,.hilang .tirai{width:100%;height:100%}
@@ -199,36 +199,122 @@ small{display:block;font-size:12px;color:var(--abu)}
   .hd,.auth.daftar .hd{grid-column:1;grid-row:1/-1;align-self:center;height:auto;padding:0 40px 0 8vw}
   .hd h1{font-size:52px}
   .hd p{font-size:16px;margin-top:10px}
-  .auth form{grid-column:2;grid-row:2;width:100%;max-width:400px;justify-self:center;padding:32px 20px 0}
+  .auth form{grid-column:2;grid-row:2;width:100%;max-width:440px;justify-self:center;padding:32px 20px 0}
   .kaki{grid-column:2;grid-row:3;margin:0;padding:18px 20px 32px}
 
-  /* halaman dalam: ringkasan di kiri, daftar di kanan */
-  #hal.dalam{display:grid;grid-template-columns:minmax(340px,400px) minmax(0,720px);justify-content:center;align-items:start;gap:48px;padding:32px 32px 40px 224px}
-  .atas{position:sticky;top:32px;border-radius:28px;padding:28px}
-  .isi{padding:0}
+  /* Halaman utama memakai hampir seluruh lebar layar, tanpa sidebar kiri. */
+  #hal.dalam{
+    width:min(calc(100% - clamp(36px,5vw,88px)),1680px);
+    margin:0 auto;
+    display:grid;
+    grid-template-columns:minmax(360px,.78fr) minmax(0,1.35fr);
+    align-items:stretch;
+    gap:clamp(26px,3vw,48px);
+    min-height:calc(100dvh - 112px);
+    padding:clamp(24px,3.5vh,38px) 0 108px;
+  }
+  .atas{
+    position:relative;
+    top:auto;
+    display:flex;
+    flex-direction:column;
+    height:100%;
+    min-height:520px;
+    padding:clamp(26px,2.4vw,38px);
+    border-radius:28px;
+    box-shadow:0 24px 50px -30px rgba(0,0,0,.5);
+  }
+  .metal{
+    width:100%;
+    max-width:520px;
+    margin:auto auto;
+    aspect-ratio:1.6;
+  }
+  .isi{min-width:0;padding:4px 0 12px}
   .isi>.btn:first-child,.isi>.alt:first-child{margin-top:0}
   .isi>.judul:first-child,.isi>#cr+.judul{margin-top:8px}
-  .app:not(.krem) .atas{box-shadow:0 24px 50px -30px rgba(0,0,0,.5)}
-
-  /* rekap: tabel selebar layar */
-  .app.lebar #hal.dalam{grid-template-columns:minmax(0,1280px);gap:24px}
-  .app.lebar .atas{position:static;display:grid;grid-template-columns:1fr minmax(340px,460px);column-gap:32px;align-items:end}
-  .app.lebar .kepala{grid-column:1/-1}
-  .app.lebar .label{grid-column:1}
-  .app.lebar .angka{grid-column:1;margin-bottom:0}
-  .app.lebar .lima{grid-column:2;grid-row:2/span 2}
   .tblbox{margin:0;padding:0}
-  .tbl td{padding:10px 4px}
-  .kal{max-width:560px;margin:0 auto}
+  .tbl{width:100%;min-width:100%}
+  .tbl td{padding:11px 7px}
+  .kal{max-width:760px;margin:10px auto 0;gap:9px}
+  .sel{min-height:54px}
 
-  /* menu pindah ke kiri, dengan nama */
-  #nav{left:24px;top:50%;bottom:auto;width:176px;flex-direction:column;gap:4px;padding:8px;border-radius:30px;transform:translateY(-50%);animation:muncul .6s .4s both}
-  #nav i{left:8px;top:8px;width:160px;height:48px;border-radius:99px;transform:translateY(calc(var(--n,0) * 52px))}
-  #nav button{width:160px;height:48px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 18px;border-radius:99px;font-size:14px;font-weight:600}
-  #nav button::after{content:attr(aria-label)}
+  /* Rekap memang lebih cocok satu kolom penuh agar tabel terbaca lebar. */
+  .app.lebar #hal.dalam{
+    display:block;
+    min-height:calc(100dvh - 112px);
+  }
+  .app.lebar .atas{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(380px,.9fr);
+    grid-template-rows:auto auto;
+    align-items:end;
+    column-gap:clamp(28px,4vw,64px);
+    min-height:210px;
+    height:auto;
+    padding:26px clamp(28px,3vw,48px);
+  }
+  .app.lebar .kepala{grid-column:1/-1}
+  .app.lebar .label{grid-column:1;margin-top:16px}
+  .app.lebar .angka{grid-column:1;margin-bottom:0}
+  .app.lebar .lima{grid-column:2;grid-row:2/span 2;align-self:center;width:100%}
+  .app.lebar .isi{padding:24px 0 112px}
+  .app.lebar .isi>.judul:first-child{margin-top:8px}
+  .app.lebar .tblbox{overflow-x:auto;margin:0;padding:0}
+  .app.lebar .tbl{width:100%;min-width:100%;font-size:12px}
+  .app.lebar .tbl td{padding:11px 5px}
+  .app.lebar .kal{max-width:900px;margin:12px auto 0}
+
+  /* Navbar kapsul horizontal di tengah bawah layar. */
+  #nav{
+    --nav-item:132px;
+    left:50%;
+    top:auto;
+    bottom:calc(16px + env(safe-area-inset-bottom));
+    width:max-content;
+    max-width:calc(100vw - 32px);
+    flex-direction:row;
+    gap:4px;
+    padding:6px;
+    border-radius:999px;
+    transform:translateX(-50%);
+    animation:muncul .6s .35s both;
+  }
+  #nav i{
+    left:6px;
+    top:6px;
+    width:var(--nav-item);
+    height:52px;
+    border-radius:999px;
+    transform:translateX(calc(var(--n,0) * 136px));
+  }
+  #nav button{
+    width:var(--nav-item);
+    height:52px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    padding:0 14px;
+    border-radius:999px;
+    color:#969696;
+    font-size:13px;
+    font-weight:600;
+  }
+  #nav button::after{content:attr(aria-label);white-space:nowrap}
+  #nav button.on{color:#000}
   #nav button:not(.on):hover{color:#fff}
+  #nav button .ik{width:18px;height:18px}
   .btn:hover:not(:disabled),.alt:hover:not(:disabled),.unduh button:hover{transform:translateY(-1px)}
   .pil:hover{border-color:#000}
+}
+
+@media(min-width:1000px) and (max-width:1120px){
+  #hal.dalam{grid-template-columns:minmax(330px,.72fr) minmax(0,1.2fr);gap:24px}
+  #nav{--nav-item:116px}
+  #nav i{transform:translateX(calc(var(--n,0) * 120px))}
+  #nav button{padding:0 10px;gap:8px;font-size:12px}
+  .app.lebar .atas{grid-template-columns:minmax(0,1fr) minmax(320px,.9fr)}
 }
 
 @keyframes naik{from{opacity:0;transform:translateY(16px)}}
