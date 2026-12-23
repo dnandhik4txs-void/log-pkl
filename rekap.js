@@ -1,6 +1,7 @@
 const HARI_LIBUR = [0, 6];          // 0 = Minggu, 6 = Sabtu
 const TANGGAL_MERAH = ['2026-12-25', '2027-01-01']; // tambah sendiri
 let bln = hari().slice(0, 7), tabel;
+let arahBulan = 0; // arah animasi ganti bulan
 const aktif = (p, t) => (!p.mulai || p.mulai <= t) && (!p.selesai || p.selesai >= t);
 async function semua(buat) {
   let hasil = [], d;
@@ -28,10 +29,12 @@ async function Rekap() {
   });
 
   const admin = me.role === 'admin';
+  const geser = arahBulan ? (arahBulan > 0 ? ' dari-kanan' : ' dari-kiri') : '';
+  arahBulan = 0;
   const total = [0, 1, 2, 3, 4].map(k => tabel.slice(1).reduce((s, b) => s + b[3 + n + k], 0));
   const utama = admin ? u.length : total[0] + total[1];
   let daftarHadir = kosong('Belum ada data di bulan ini.');
-  if (tabel.length > 1) daftarHadir = admin ? `<div class="tblbox naik" style="--i:3">${html()}</div>` : kalender(th, bl, tg, tabel[1].slice(3, 3 + n));
+  if (tabel.length > 1) daftarHadir = admin ? `<div class="tblbox naik${geser}" style="--i:3">${html()}</div>` : kalender(th, bl, tg, tabel[1].slice(3, 3 + n), geser);
   return `<header class="atas">
     ${kepala('Rekap', bulat('kiri', 'Bulan sebelumnya', 'geserBulan(-1)') + bulat('kanan', 'Bulan berikutnya', 'geserBulan(1)'))}
     <p class="label">${tglID(bln + '-01', {month: 'long', year: 'numeric'})}</p>
@@ -45,15 +48,16 @@ async function Rekap() {
     <p class="kosong">H hadir, T terlambat, S sakit, I izin, A alpa</p>
   </section>`;
 }
-function kalender(th, bl, tg, kode) {
+function kalender(th, bl, tg, kode, arah = '') {
   const geser = (new Date(Date.UTC(th, bl - 1, 1)).getUTCDay() + 6) % 7; // minggu dimulai Senin
   const kelas = k => k === '-' ? 'libur' : k;
-  return `<div class="kal naik" style="--i:4">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(h => `<small>${h}</small>`).join('')}
-    ${'<span></span>'.repeat(geser)}${kode.map((k, i) => `<div class="sel ${kelas(k)}${tg[i] === hari() ? ' kini' : ''}">${i + 1}<b>${k === '-' ? '' : k}</b></div>`).join('')}</div>`;
+  return `<div class="kal naik${arah}" style="--i:4">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(h => `<small>${h}</small>`).join('')}
+    ${'<span></span>'.repeat(geser)}${kode.map((k, i) => `<div class="sel ${kelas(k)}${tg[i] === hari() ? ' kini' : ''}" style="--k:${i}">${i + 1}<b>${k === '-' ? '' : k}</b></div>`).join('')}</div>`;
 }
 function geserBulan(arah) {
   const [th, bl] = bln.split('-').map(Number);
   bln = new Date(Date.UTC(th, bl - 1 + arah, 1)).toISOString().slice(0, 7);
+  arahBulan = arah;
   buka('Rekap');
 }
 const html = () => `<table class="tbl">${tabel.map((b, i) => `<tr${i ? '' : ' class="h"'}>${b.map(c => `<td>${e(c)}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -88,9 +92,14 @@ async function Profil() {
   const lama = m && s ? selisih(m, s) + 1 : 0, ke = m && s ? Math.min(lama, Math.max(0, selisih(m, hari()) + 1)) : 0;
   const status = !lama ? 'Periode belum diisi' : hari() < m ? 'Belum mulai' : hari() > s ? 'Sudah selesai' : `Hari ke-${ke} dari ${lama}`;
   const pendek = d => d ? tglID(d, {day: 'numeric', month: 'short'}) : '-';
+  const persen = lama ? Math.round(ke / lama * 100) : 0;
   return `<header class="atas">${kepala('Profil', bulat('keluar', 'Keluar', 'keluar()'))}
     <p class="label">${e(me.sekolah) || 'Peserta PKL'}</p><div class="angka nama">${e(me.nama)}</div>
-    ${kartu(status, [['Mulai', pendek(m)], ['Selesai', pendek(s)]], me.nama, 'Peserta', `<div class="garis"><i style="width:${lama ? ke / lama * 100 : 0}%"></i></div>`)}
+    <div class="cincin naik" style="--i:1">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rel" cx="60" cy="60" r="53"/>${persen ? `<circle class="maju" cx="60" cy="60" r="53" pathLength="100" style="stroke-dasharray:${persen} 100"/>` : ''}</svg>
+      <div><b><span data-hitung="${persen}">${persen}</span>%</b><small>${status}</small></div>
+    </div>
+    <div class="waktu naik" style="--i:2"><div><small>Mulai</small><b>${pendek(m)}</b></div><div><small>Selesai</small><b>${pendek(s)}</b></div></div>
   </header><section class="isi">
     ${bagian('Periode PKL kamu')}
     <label class="naik" style="--i:2">Mulai<input id="m1" type="date" class="inp" value="${m || ''}"></label>
@@ -112,7 +121,7 @@ async function Peserta() {
   const orang = (p, i) => baris({awal: e(String(p.nama).trim().slice(0, 1).toUpperCase()), judul: e(p.nama), sub: `${e(p.sekolah)}<br>${pendek(p.mulai)} sampai ${pendek(p.selesai)}`,
     kanan: `<button class="pil" data-nama="${e(p.nama)}" onclick="angkat('${p.id}',this)">Jadikan admin</button>`, warna: 'tombol', i: i + 1});
   const kini = u.filter(p => !lama(p)), alumni = u.filter(lama);
-  return `<header class="atas">${kepala('Peserta')}<p class="label">Sedang dan akan PKL</p><div class="angka" style="margin-bottom:0"><span data-hitung="${kini.length}">${kini.length}</span><small>orang</small></div></header>
+  return `<header class="atas polos">${kepala('Peserta')}<p class="label">Sedang dan akan PKL</p><div class="angka" style="margin-bottom:0"><span data-hitung="${kini.length}">${kini.length}</span><small>orang</small></div></header>
   <section class="isi">
     ${bagian('Sedang dan akan PKL', '', 0)}${kini.length ? kini.map(orang).join('') : kosong('Belum ada peserta.')}
     ${bagian('Pernah PKL di sini', '', 3)}${alumni.length ? alumni.map(orang).join('') : kosong('Belum ada alumni.')}

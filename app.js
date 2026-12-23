@@ -6,6 +6,7 @@ const tglID = (d, o) => new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', {
 const tunda = ms => new Promise(r => setTimeout(r, ms));
 const db = supabase.createClient(URL_DB, KUNCI);
 let me, tab, tgl = hari(), rekap = [], kanal;
+let baruScan, catatanHari; // hanya untuk tampilan absen
 
 /* ---------- ikon ---------- */
 const IKON = {
@@ -37,10 +38,6 @@ const bulat = (ic, label, aksi) => `<button class="bulat" aria-label="${label}" 
 const kepala = (j, aksi = '') => `<div class="kepala"><h1>${j}</h1><div class="aksi">${aksi}</div></div>`;
 const bagian = (j, kanan = '', i = 1) => `<div class="judul naik" style="--i:${i}"><h2>${j}</h2>${kanan}</div>`;
 const kosong = p => `<p class="kosong">${p}</p>`;
-const kartu = (status, kolom, nama, peran, tambahan = '') => `<div class="metal naik">
-  <div class="m-atas"><span>${status}</span>${ikon('nfc')}</div>
-  <div class="m-tengah${kolom.length > 2 ? ' empat' : ''}">${kolom.map(k => `<div><small>${k[0]}</small><b>${k[1]}</b></div>`).join('')}</div>
-  ${tambahan}<div class="m-bawah"><span class="m-nama">${e(nama)}</span><span class="m-merek"><i>LogPKL</i><small>${peran}</small></span></div></div>`;
 const baris = ({ic, awal, judul, sub, kanan = '', warna = '', catatan = '', i = 0, data = ''}) => `<div class="row naik" style="--i:${Math.min(i, 9)}" ${data}>
   <span class="lingkar">${awal ?? ikon(ic)}</span><div class="row-isi"><b>${judul}</b><small>${sub}</small>${catatan ? `<p class="catatan" onclick="this.classList.toggle('buka')">${e(catatan)}</p>` : ''}</div>
   ${warna === 'tombol' ? kanan : `<span class="row-kanan ${warna}">${kanan}</span>`}</div>`;
@@ -81,6 +78,68 @@ function hitung() {
     requestAnimationFrame(gambar);
   }
 }
+
+/* ---------- loading awal 0 sampai 100 ---------- */
+const STATUS_MUAT = [[0, 'Starting LogPKL'], [14, 'Loading interface'], [32, 'Connecting to server'], [50, 'Checking your session'], [68, 'Loading your profile'], [82, 'Syncing attendance data'], [94, 'Almost ready'], [100, 'Ready']];
+let muatan = null;
+function muatMulai() {
+  muatan = {angka: 0, target: 45, sesi: true, t: performance.now(), beres: null};
+  $('splash').classList.add('tampil');
+  requestAnimationFrame(muatGambar);
+}
+function muatGambar(kini) {
+  const m = muatan; if (!m) return;
+  const dt = Math.min(50, Math.max(0, kini - m.t)) / 1000, sisa = m.target - m.angka;
+  m.t = kini;
+  // kejar tahap yang sudah benar-benar selesai; kalau server lambat, merayap pelan
+  m.angka = sisa > 0 ? Math.min(m.target, m.angka + Math.min(52, 12 + sisa * 3) * dt) : Math.min(97, m.angka + 1.5 * dt);
+  const n = Math.floor(m.angka);
+  let teks = STATUS_MUAT.filter(s => s[0] <= n).pop()[1];
+  if (!m.sesi && n >= 68 && n < 100) teks = 'Preparing sign-in page';
+  if (teks !== m.teks) {
+    const s = $('status'); m.teks = teks; s.textContent = n < 100 ? teks + '...' : teks;
+    s.classList.remove('ganti'); void s.offsetWidth; s.classList.add('ganti');
+  }
+  $('persen').textContent = n;
+  $('bilah').style.transform = `scaleX(${m.angka / 100})`;
+  $('progres').setAttribute('aria-valuenow', n);
+  if (m.angka >= 100) { muatan = null; setTimeout(() => m.beres?.(), 350); return; }
+  requestAnimationFrame(muatGambar);
+}
+const muatMaju = n => { if (muatan) muatan.target = Math.max(muatan.target, n); };
+function muatTuntas() {
+  if (!muatan) return Promise.resolve();
+  muatMaju(100);
+  return new Promise(r => { muatan.beres = r; });
+}
+
+/* ---------- notifikasi berhasil absen ---------- */
+function sukses(aksi) {
+  const el = $('ok'), datang = aksi === 'masuk', jam = pk(catatanHari?.[aksi] || Date.now());
+  const teks = !datang ? `Berhasil absen pulang pukul ${jam}. Hati-hati di jalan.`
+    : catatanHari?.telat ? `Tercatat pukul ${jam}, terlambat. Tetap semangat.` : `Tercatat pukul ${jam}. Semangat hari ini.`;
+  el.innerHTML = `<span class="ok-ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.2" pathLength="1"/></svg></span>
+    <div><b>${datang ? 'Berhasil absen masuk' : 'Selamat pulang!'}</b><small>${teks}</small></div><i></i>`;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  navigator.vibrate?.(60);
+  clearTimeout(el.h); el.h = setTimeout(() => el.classList.remove('on'), 4200);
+  el.onclick = () => el.classList.remove('on');
+}
+
+/* putar ulang animasi masuk setelah tirai terbuka, supaya kelihatan */
+function segarkan() {
+  const hal = $('hal');
+  hal.classList.remove('baru'); void hal.offsetWidth; hal.classList.add('baru');
+  hitung();
+}
+/* riak halus di titik yang ditekan */
+addEventListener('pointerdown', ev => {
+  const b = ev.target.closest?.('.btn,.alt,.bulat,.unduh button,.pil');
+  if (!b || b.disabled) return;
+  const r = b.getBoundingClientRect(), i = document.createElement('i');
+  i.className = 'riak'; i.style.left = ev.clientX - r.left + 'px'; i.style.top = ev.clientY - r.top + 'px';
+  b.append(i); setTimeout(() => i.remove(), 600);
+});
 
 /* ---------- alur layar ---------- */
 const tirai = mode => { $('layar').className = mode; };
@@ -134,12 +193,15 @@ async function keDalam(session) {
 async function masukApp(session) {
   try {
     me = await q(db.from('profiles').select().eq('id', session.user.id).single());
+    muatMaju(82);
     pantau(); tab = null;
     await buka(me.role === 'admin' ? 'Dasbor' : 'Absen');
   } catch (err) {
-    $('splash').classList.remove('tampil'); auth(false); throw err;
+    muatan = null; $('splash').classList.remove('tampil'); auth(false); throw err;
   }
+  await muatTuntas();
   $('splash').classList.remove('tampil');
+  segarkan();
   tirai('hilang');
 }
 async function keluar() {
@@ -148,9 +210,11 @@ async function keluar() {
   await tunda(450); auth(false);
 }
 async function mulai() {
-  $('splash').classList.add('tampil');
-  const [{data: {session}}] = await Promise.all([db.auth.getSession(), tunda(2100)]);
-  if (session) return masukApp(session);
+  muatMulai();
+  const {data: {session}} = await db.auth.getSession();
+  if (session) { muatMaju(68); return masukApp(session); }
+  if (muatan) muatan.sesi = false;
+  await muatTuntas();
   $('splash').classList.remove('tampil');
   await tunda(420);
   auth(false);
@@ -179,11 +243,25 @@ async function buka(t) {
   tab = t; nav(t);
   const isi = await ({Absen, Izin, Riwayat, Profil, Dasbor, Rekap, Peserta, Persetujuan}[t])();
   if (tab !== t || !me) return;
-  $('app').className = 'app' + (t === 'Izin' || t === 'Profil' ? ' krem' : '') + (t === 'Rekap' ? ' lebar' : '');
+  $('app').className = 'app utama' + (t === 'Izin' || t === 'Profil' ? ' krem' : '') + (t === 'Rekap' && me.role === 'admin' ? ' lebar' : '');
   const hal = $('hal');
   hal.className = baru ? 'dalam baru' : 'dalam';
   hal.innerHTML = isi;
-  if (baru) { window.scrollTo(0, 0); hitung(); }
+  if (baru) {
+    window.scrollTo(0, 0);
+    if ($('layar').className !== 'penuh') hitung();
+    munculSaatGulir(hal);
+  }
+}
+/* baris di bawah layar baru muncul waktu digulir ke sana */
+function munculSaatGulir(hal) {
+  const amati = new IntersectionObserver(daftar => daftar.forEach(x => {
+    if (x.isIntersecting) { x.target.classList.add('tampak'); amati.unobserve(x.target); }
+  }));
+  for (const el of hal.querySelectorAll('.isi .row, .isi .ajuan')) {
+    if (el.getBoundingClientRect().top < innerHeight) continue;
+    el.classList.replace('naik', 'gulir'); amati.observe(el);
+  }
 }
 
 /* ---------- peserta ---------- */
@@ -195,13 +273,25 @@ async function Absen() {
   ]);
   const kini = pk(Date.now()), [j, m] = kini.split(':');
   const aksi = a ? 'pulang' : 'masuk';
-  return `<header class="atas">
+  const tahap = a ? (a.pulang ? 2 : 1) : 0, baru = baruScan;
+  catatanHari = a; baruScan = null;
+  const status = a ? (a.telat ? 'Terlambat' : 'Hadir') : 'Belum absen';
+  const petunjuk = ['Absen masuk untuk mengisi setengah sidik jari', 'Setengahnya lagi terisi saat absen pulang', 'Sidik jari hari ini lengkap'][tahap];
+  return `<header class="atas beranda">
     ${kepala(sapaan(), bulat('riwayat', 'Riwayat', "buka('Riwayat')") + bulat('tambah', 'Ajukan izin', "buka('Izin')"))}
     <p class="label">${new Date().toLocaleDateString('id-ID', {timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long'})}</p>
     <div class="angka" id="jam" data-hitung="${j * 60 + +m}" data-jam>${kini}</div>
-    ${kartu(a ? (a.telat ? 'Terlambat' : 'Hadir') : 'Belum absen', [['Masuk', a ? pk(a.masuk) : '--:--'], ['Pulang', a?.pulang ? pk(a.pulang) : '--:--']], me.nama, 'Peserta')}
+    <div class="absen-sidik naik" style="--i:1">
+      <span class="chip ${a ? (a.telat ? 'telat' : 'hadir') : ''}"><i></i>${status}</span>
+      ${sidikJari(tahap, {telat: a?.telat, baru})}
+      <div class="waktu">
+        <div class="${a ? 'ada' : ''}"><small>Masuk</small><b>${a ? pk(a.masuk) : '--:--'}</b></div>
+        <div class="${a?.pulang ? 'ada' : ''}"><small>Pulang</small><b>${a?.pulang ? pk(a.pulang) : '--:--'}</b></div>
+      </div>
+      <p class="petunjuk">${petunjuk}</p>
+    </div>
+    ${a?.pulang ? '<button class="btn naik" style="--i:2" disabled><span>Absen hari ini selesai</span></button>' : `<button class="btn naik" style="--i:2" onclick="absen('${aksi}', undefined, this)"><span>Absen ${aksi}</span></button>`}
   </header><section class="isi">
-    ${a?.pulang ? '<button class="btn naik" disabled><span>Absen hari ini selesai</span></button>' : `<button class="btn naik" onclick="absen('${aksi}', undefined, this)"><span>Absen ${aksi}</span></button>`}
     ${z.map(i => `<p class="info naik">${e(i.jenis)}<span class="${WARNA_IZIN[i.status]}">${e(i.status)}</span></p>`).join('')}
     ${bagian('Jurnal hari ini')}
     <textarea id="jr" rows="3" class="inp lembut naik" style="--i:2" placeholder="Hari ini ngerjain apa?">${e(a?.jurnal)}</textarea>
@@ -211,16 +301,24 @@ async function Absen() {
   </section>`;
 }
 async function absen(aksi, isi, btn) {
-  await sibuk(btn, () => q(db.rpc('absen', {aksi, isi})));
+  const jurnal = aksi === 'jurnal', alat = jurnal ? null : document.querySelector('.pemindai');
+  alat?.classList.add('pindai');
+  try {
+    await sibuk(btn, () => Promise.all([q(db.rpc('absen', {aksi, isi})), tunda(jurnal ? 0 : 1200)]));
+  } catch (err) { alat?.classList.remove('pindai'); throw err; }
+  if (!jurnal) baruScan = aksi;
   await buka('Absen');
-  notif(aksi === 'jurnal' ? 'Jurnal tersimpan' : `Absen ${aksi} tersimpan`);
+  if (jurnal) return notif('Jurnal tersimpan');
+  window.scrollTo({top: 0, behavior: 'smooth'});
+  await tunda(1300); // biarkan sidik jarinya terisi dulu
+  sukses(aksi);
 }
 
 const JENIS = [['Izin tidak masuk', 'Tidak masuk'], ['Sakit', 'Sakit'], ['Izin terlambat', 'Terlambat'], ['Izin pulang cepat', 'Pulang cepat']];
 async function Izin() {
   const d = await q(db.from('izin').select().eq('user_id', me.id).order('id', {ascending: false}));
   const tunggu = d.filter(i => i.status === 'Menunggu').length;
-  return `<header class="atas">${kepala('Izin')}<p class="label">Menunggu keputusan</p><div class="angka" style="margin-bottom:0"><span data-hitung="${tunggu}">${tunggu}</span><small>pengajuan</small></div></header>
+  return `<header class="atas polos">${kepala('Izin')}<p class="label">Menunggu keputusan</p><div class="angka" style="margin-bottom:0"><span data-hitung="${tunggu}">${tunggu}</span><small>pengajuan</small></div></header>
   <section class="isi">
     <div class="pilih naik" role="radiogroup">${JENIS.map(([v, l], i) => `<label><input type="radio" name="jn" value="${v}" ${i ? '' : 'checked'}><span>${l}</span></label>`).join('')}</div>
     <label class="naik" style="--i:1">Tanggal<input id="tg" type="date" class="inp" value="${hari()}"></label>
@@ -239,7 +337,7 @@ async function ajukan(btn) {
 
 async function Riwayat() {
   const d = await q(db.from('absensi').select().eq('user_id', me.id).order('tanggal', {ascending: false}).limit(60));
-  return `<header class="atas">${kepala('Riwayat', bulat('kiri', 'Kembali', "buka('Absen')"))}<p class="label">Tercatat</p><div class="angka" style="margin-bottom:0"><span data-hitung="${d.length}">${d.length}</span><small>hari</small></div></header>
+  return `<header class="atas polos">${kepala('Riwayat', bulat('kiri', 'Kembali', "buka('Absen')"))}<p class="label">Tercatat</p><div class="angka" style="margin-bottom:0"><span data-hitung="${d.length}">${d.length}</span><small>hari</small></div></header>
   <section class="isi">${d.length ? d.map((x, i) => barisAbsen(x, i, true)).join('') : kosong('Belum ada absen. Mulai dari Beranda.')}</section>`;
 }
 
@@ -254,11 +352,17 @@ async function Dasbor() {
   });
   const jml = s => rekap.filter(r => r.status === s).length;
   const lain = rekap.length - jml('Hadir') - jml('Terlambat') - jml('Belum absen');
+  const bagi = [['Hadir', jml('Hadir'), 'w-h'], ['Terlambat', jml('Terlambat'), 'w-t'], ['Izin', lain, 'w-i'], ['Belum', jml('Belum absen'), 'w-b']];
+  const persen = rekap.length ? Math.round(a.length / rekap.length * 100) : 0;
   return `<header class="atas">
     ${kepala(sapaan(), bulat('cari', 'Cari nama', 'bukaCari()') + bulat('unduh', 'Unduh rekap', 'unduh()') + bulat('keluar', 'Keluar', 'keluar()'))}
     <p class="label">Sudah absen</p>
     <div class="angka"><span data-hitung="${a.length}">${a.length}</span><small>dari ${rekap.length} peserta</small></div>
-    ${kartu(tglID(tgl, {weekday: 'long', day: 'numeric', month: 'long'}), [['Hadir', jml('Hadir')], ['Terlambat', jml('Terlambat')], ['Izin', lain], ['Belum', jml('Belum absen')]], me.nama, 'Admin')}
+    <div class="papan naik" style="--i:1">
+      <div class="papan-atas"><span>${tglID(tgl, {weekday: 'long', day: 'numeric', month: 'long'})}</span><b><span data-hitung="${persen}">${persen}</span>%</b></div>
+      <div class="bilah">${bagi.filter(b => b[1]).map(([, n, w]) => `<i class="${w}" style="flex-grow:${n}"></i>`).join('')}</div>
+      <div class="petak">${bagi.map(([l, n, w]) => `<div class="${w}"><b data-hitung="${n}">${n}</b><small><i></i>${l}</small></div>`).join('')}</div>
+    </div>
   </header><section class="isi">
     <input id="cr" class="inp lembut" placeholder="Cari nama" oninput="saring(this.value)" hidden>
     ${bagian('Kehadiran', `<input type="date" class="pilih-tgl" aria-label="Tanggal" value="${tgl}" onchange="tgl=this.value||tgl;buka('Dasbor')">`)}
@@ -283,7 +387,7 @@ function unduh() {
 }
 async function Persetujuan() {
   const d = await q(db.from('izin').select('*, profiles(nama)').eq('status', 'Menunggu').order('id'));
-  return `<header class="atas">${kepala('Persetujuan')}<p class="label">Menunggu keputusan</p><div class="angka" style="margin-bottom:0"><span data-hitung="${d.length}">${d.length}</span><small>pengajuan</small></div></header>
+  return `<header class="atas polos">${kepala('Persetujuan')}<p class="label">Menunggu keputusan</p><div class="angka" style="margin-bottom:0"><span data-hitung="${d.length}">${d.length}</span><small>pengajuan</small></div></header>
   <section class="isi">${d.length ? d.map((i, n) => `<article class="ajuan naik" style="--i:${Math.min(n, 8)}">
     <div class="atasnya"><span class="lingkar">${ikon('kalender')}</span><div><b>${e(i.profiles.nama)}</b><small>${e(i.jenis)}, ${tglID(i.tanggal, {day: 'numeric', month: 'long'})}</small></div></div>
     <p>${e(i.alasan)}</p>
@@ -291,6 +395,8 @@ async function Persetujuan() {
 }
 async function putus(id, status, btn) {
   await sibuk(btn, () => q(db.from('izin').update({status}).eq('id', id)));
+  btn.closest('.ajuan').classList.add(status === 'Disetujui' ? 'ke-kanan' : 'ke-kiri');
+  await tunda(350);
   await buka('Persetujuan'); notif('Izin ' + status.toLowerCase());
 }
 
